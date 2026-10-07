@@ -22,10 +22,23 @@ class MiniCInterpretVisitor(MiniCVisitor):
     def visitVarDecl(self, ctx) -> None:
         # Initialise all variables in self._memory
         type_str = ctx.typee().getText()
-        raise NotImplementedError(f"Initialization for type {type_str}")
+        idx = self.visit(ctx.id_l())
+        match type_str:
+            case "int":
+                init = 0
+            case "float":
+                init = 0.0
+            case "bool":
+                init = False
+            case "string":
+                init = ""
+            case _:
+                raise MiniCInternalError(f"Unknown type {type_str}")
+        for name in idx:
+            self._memory[name] = init
 
     def visitIdList(self, ctx) -> List[str]:
-        raise NotImplementedError()
+        return [ctx.ID().getText()] + self.visit(ctx.id_l())
 
     def visitIdListBase(self, ctx) -> List[str]:
         return [ctx.ID().getText()]
@@ -45,7 +58,11 @@ class MiniCInterpretVisitor(MiniCVisitor):
         return ctx.getText() == "true"
 
     def visitIdAtom(self, ctx) -> MINIC_VALUE:
-        raise NotImplementedError()
+        name = ctx.getText()
+        if name not in self._memory:
+            raise MiniCInternalError(f"Undefined variable {name}")
+        else:
+            return self._memory[name]
 
     def visitStringAtom(self, ctx) -> str:
         return ctx.getText()[1:-1]  # Remove the ""
@@ -115,11 +132,19 @@ class MiniCInterpretVisitor(MiniCVisitor):
             case MiniCParser.MULT:
                 return lval * rval
             case MiniCParser.DIV:
-                # TODO : interpret division
-                raise NotImplementedError()
+                if rval == 0:
+                    raise MiniCRuntimeError("Division by 0")
+                else:
+                    if isinstance(lval, int) and isinstance(rval, int):
+                        res = abs(lval)//abs(rval)
+                        return res if (lval >= 0) == (rval >= 0) else -res
+                    return lval / rval 
             case MiniCParser.MOD:
-                # TODO : interpret modulo
-                raise NotImplementedError()
+                if rval == 0:
+                    raise MiniCRuntimeError("Division by 0")
+                else:
+                    res = abs(lval) % abs(rval)
+                    return res if lval>= 0 else -res
             case _: raise MiniCInternalError(
                     f"Unknown multiplicative operator '{ctx.myop}'")
 
@@ -131,7 +156,7 @@ class MiniCInterpretVisitor(MiniCVisitor):
 
     # visit statements
 
-    def visitPrintlnintStat(self, ctx) -> None:
+    def visitPrintlnintStat(self, ctx) -> None: # Printlnint (test_print_int.c)
         val = self.visit(ctx.expr())
         assert isinstance(val, int)
         print(val)
@@ -152,14 +177,19 @@ class MiniCInterpretVisitor(MiniCVisitor):
         print(val)
 
     def visitAssignStat(self, ctx) -> None:
-        raise NotImplementedError()
+        name = ctx.ID().getText()
+        self._memory[name] = self.visit(ctx.expr())
 
     def visitIfStat(self, ctx) -> None:
-        raise NotImplementedError()
+        cond = self.visit(ctx.expr())
+        if cond:
+            self.visit(ctx.then_block)
+        elif ctx.else_block is not None:
+            self.visit(ctx.else_block)
 
     def visitWhileStat(self, ctx) -> None:
-        raise NotImplementedError()
-
+        while self.visit(ctx.expr()):
+            self.visit(ctx.body)
     # TOPLEVEL
     def visitProgRule(self, ctx) -> None:
         self.visitChildren(ctx)

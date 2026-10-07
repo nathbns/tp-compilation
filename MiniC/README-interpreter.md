@@ -4,8 +4,7 @@ MIF08 / CAP / CS444 2024-25
 
 # Authors
 
-TODO: BARSAN Robert 
-      BEN SOUSSAN Nathan
+TODO: YOUR NAME HERE
 
 # Howto
 
