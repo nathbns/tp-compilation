@@ -1,10 +1,10 @@
 # Visitor to *typecheck* MiniC files
-from typing import List, NoReturn
-from MiniCVisitor import MiniCVisitor
-from MiniCParser import MiniCParser
-from Lib.Errors import MiniCInternalError, MiniCTypeError
-
 from enum import Enum
+from typing import List, NoReturn
+
+from Lib.Errors import MiniCTypeError
+from MiniCParser import MiniCParser
+from MiniCVisitor import MiniCVisitor
 
 
 class BaseType(Enum):
@@ -13,7 +13,6 @@ class BaseType(Enum):
 
 # Basic Type Checking for MiniC programs.
 class MiniCTypingVisitor(MiniCVisitor):
-
     def __init__(self):
         self._memorytypes = dict()  # id -> types
         # For now, we don't have real functions ...
@@ -24,7 +23,8 @@ class MiniCTypingVisitor(MiniCVisitor):
             f"In function {self._current_function}:"
             f" Line {ctx.start.line} col {ctx.start.column}:"
             f" invalid type for {for_what}:"
-            f" {' and '.join(t.name.lower() for t in types)}")
+            f" {' and '.join(t.name.lower() for t in types)}"
+        )
 
     def _assertSameType(self, ctx, for_what, *types):
         if not all(types[0] == t for t in types):
@@ -33,13 +33,15 @@ class MiniCTypingVisitor(MiniCVisitor):
                 f" Line {ctx.start.line}"
                 f" col {ctx.start.column}:"
                 f" type mismatch for {for_what}:"
-                f" {' and '.join(t.name.lower() for t in types)}")
+                f" {' and '.join(t.name.lower() for t in types)}"
+            )
 
     def _raiseNonType(self, ctx, message) -> NoReturn:
         raise MiniCTypeError(
             f"In function {self._current_function}:"
             f" Line {ctx.start.line}"
-            f" col {ctx.start.column}: {message}")
+            f" col {ctx.start.column}: {message}"
+        )
 
     # type declaration
 
@@ -56,12 +58,12 @@ class MiniCTypingVisitor(MiniCVisitor):
             return BaseType.Integer
         elif ctx.mytype.type == MiniCParser.FLOATTYPE:
             return BaseType.Float
-        elif ctx.mytype.type == MiniCParser.BOOLEANTYPE:
+        elif ctx.mytype.type == MiniCParser.BOOLTYPE:
             return BaseType.Boolean
         elif ctx.mytype.type == MiniCParser.STRINGTYPE:
             return BaseType.String
         else:
-            raise MiniCTypeError("Unknow type")
+            raise MiniCInternalError(f"Unknow type {ctx.getText()}")
 
     def visitIdList(self, ctx) -> List[str]:
         return [ctx.ID().getText()] + self.visit(ctx.id_l())
@@ -88,8 +90,7 @@ class MiniCTypingVisitor(MiniCVisitor):
         try:
             return self._memorytypes[ctx.getText()]
         except KeyError:
-            self._raiseNonType(ctx,
-                               f"Undefined variable {ctx.getText()}")
+            self._raiseNonType(ctx, f"Undefined variable {ctx.getText()}")
 
     def visitStringAtom(self, ctx):
         return BaseType.String
@@ -124,8 +125,8 @@ class MiniCTypingVisitor(MiniCVisitor):
         assert ctx.myop is not None
         ltype = self.visit(ctx.expr(0))
         rtype = self.visit(ctx.expr(1))
-        self._assertSameType(ctx, "comparison operands", ltype, rtype)
-        if ltype not in (BaseType.Integer, BaseType.Float):
+        # self._assertSameType(ctx, "comparison operands", ltype, rtype)
+        if ltype != rtype or ltype not in (BaseType.Integer, BaseType.Float):
             self._raise(ctx, "comparison operands", ltype, rtype)
         return BaseType.Boolean
 
@@ -133,39 +134,38 @@ class MiniCTypingVisitor(MiniCVisitor):
         assert ctx.myop is not None
         ltype = self.visit(ctx.expr(0))
         rtype = self.visit(ctx.expr(1))
-        self._assertSameType(ctx, "addition operands", ltype, rtype)
+        # self._assertSameType(ctx, "addition operands", ltype, rtype)
         if ctx.myop.type == MiniCParser.PLUS:
             ok = (BaseType.Integer, BaseType.Float, BaseType.String)
         else:
             ok = (BaseType.Integer, BaseType.Float)
-        
-        if ltype not in ok:
-            self._raise(ctx, "addition operands", ltype, rtype)
-        return ltype
 
+        if ltype != rtype or ltype not in ok:
+            self._raise(ctx, "additive operands", ltype, rtype)
+        return ltype
 
     def visitMultiplicativeExpr(self, ctx):
         assert ctx.myop is not None
         ltype = self.visit(ctx.expr(0))
         rtype = self.visit(ctx.expr(1))
-        self._assertSameType(ctx, "addition operands", ltype, rtype)
+        # self._assertSameType(ctx, "addition operands", ltype, rtype)
         if ctx.myop.type == MiniCParser.MOD:
-            ok = (BaseType.Integer)
+            ok = (BaseType.Integer,)
         else:
             ok = (BaseType.Integer, BaseType.Float)
-        
-        if ltype not in ok:
-            self._raise(ctx, "addition operands", ltype, rtype)
+
+        if ltype != rtype or ltype not in ok:
+            self._raise(ctx, "multiplicative operands", ltype, rtype)
         return ltype
 
     def visitNotExpr(self, ctx):
-        etype = self.visit(self, ctx)
+        etype = self.visit(ctx.expr())
         if etype != BaseType.Boolean:
             self._raise(ctx, "not expression", etype)
         return BaseType.Boolean
 
     def visitUnaryMinusExpr(self, ctx):
-        etype = self.visit(self, ctx)
+        etype = self.visit(ctx.expr())
         if etype not in (BaseType.Integer, BaseType.Float):
             self._raise(ctx, "unary minus operands", etype)
         return etype
@@ -175,27 +175,27 @@ class MiniCTypingVisitor(MiniCVisitor):
     def visitPrintlnintStat(self, ctx):
         etype = self.visit(ctx.expr())
         if etype != BaseType.Integer:
-            self._raise(ctx, 'println_int statement', etype)
+            self._raise(ctx, "println_int statement", etype)
 
     def visitPrintlnfloatStat(self, ctx):
         etype = self.visit(ctx.expr())
         if etype != BaseType.Float:
-            self._raise(ctx, 'println_float statement', etype)
+            self._raise(ctx, "println_float statement", etype)
 
     def visitPrintlnboolStat(self, ctx):
         etype = self.visit(ctx.expr())
         if etype != BaseType.Boolean:
-            self._raise(ctx, 'println_bool statement', etype)
+            self._raise(ctx, "println_bool statement", etype)
 
     def visitPrintlnstringStat(self, ctx):
         etype = self.visit(ctx.expr())
         if etype != BaseType.String:
-            self._raise(ctx, 'println_string statement', etype)
+            self._raise(ctx, "println_string statement", etype)
 
     def visitAssignStat(self, ctx):
         name = ctx.ID().getText()
         if name not in self._memorytypes:
-            self._raiseNonType(ctx, f"variable {name} undefined")
+            self._raiseNonType(ctx, f"Undefined variable {name}")
         etype = self.visit(ctx.expr())
         self._assertSameType(ctx, name, self._memorytypes[name], etype)
 
@@ -209,7 +209,6 @@ class MiniCTypingVisitor(MiniCVisitor):
         ctype = self.visit(ctx.expr())
         if ctype != BaseType.Boolean:
             self._raise(ctx, "if condition", ctype)
-        self.visiy(ctx.then_block)
+        self.visit(ctx.then_block)
         if ctx.else_block is not None:
             self.visit(ctx.else_block)
-
