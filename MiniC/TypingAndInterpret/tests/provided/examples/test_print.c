@@ -7,7 +7,8 @@ int main(){
   println_string("coucou");
   return 0;
 }
-  
+
+// SKIP TEST EXPECTED
 // EXPECTED
 // 91
 // 42

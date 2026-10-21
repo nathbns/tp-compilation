@@ -1,0 +1,17 @@
+# BEGIN CUT
+/riscv_isa.pdf
+config-local.mk
+INSTALLS.tex
+riscv-asm-adapted.tex
+standalone_*.pdf
+tp*.pdf
+log-*.txt
+.eval-done.txt
+.MiniC*-teachers/
+*.fdb_latexmk
+*.fls
+*.log
+# END CUT
+*.interp
+*.tokens
+__pycache__

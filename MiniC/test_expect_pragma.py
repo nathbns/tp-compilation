@@ -13,9 +13,15 @@ default_testinfo = testinfo(
     exitcode=0, execcode=0, output='', linkargs=[], skip_test_expected=False)
 
 ASM = 'riscv64-unknown-elf-gcc'
-SIMU = 'spike'
+LD = 'riscv64-unknown-elf-ld'
+LINKERSCRIPT = 'libasm/ilm.ld'
+# 2026 @ ensimag: we use QEMU, other use SPIKE
+SIMU = 'qemu-system-riscv64'
 
-LIBPRINT = 'libprint.s'
+# LIBPRINT = 'libprint.s'
+# 2026 @ ensimag: a new lib to print, as a .a
+LIBPATH = 'libasm'
+LIBPRINT = LIBPATH+'/libasm.a'
 if 'LIBPRINT' in os.environ:
     LIBPRINT = os.environ['LIBPRINT']
 
@@ -226,6 +232,7 @@ class TestCompiler(object):
                              use_gcc=False):
         basename, _ = os.path.splitext(file)
         output_name = basename + '-' + reg_alloc + '.s'
+        output_nameo = basename + '-' + reg_alloc + '.o'
         if use_gcc:
             result = self.compile_with_gcc(file, output_name)
             if result.exitcode != 0:
@@ -242,15 +249,37 @@ class TestCompiler(object):
             # Either the result is meaningless, or we already failed
             # and don't need to go any further:
             return result
+        # Need to generate a .o before linking
+        cmd = [
+            ASM,
+            '-g', '-mcmodel=medany',
+            '-c', output_name,
+            '-o', output_nameo
+        ]
+        print("Object generation: " + output_name + ": " + ' '.join(cmd))
+        try:
+            subprocess.check_output(cmd, timeout=20, stderr=subprocess.STDOUT)
+        except subprocess.CalledProcessError as e:
+            print("Object Generation failed:\n")
+            print(e.output.decode())
+            pytest.fail()
+        assert (os.path.isfile(output_nameo))
+        sys.stdout.write("Object generation: ... OK\n")
         # Only executable code past this point.
         exec_name = basename + '-' + reg_alloc + '.riscv'
-        return self.link_and_run(output_name, exec_name, info)
+        return self.link_and_run(output_name, output_nameo, exec_name, info)
 
-    def link_and_run(self, output_name, exec_name, info):
+    def link_and_run(self, output_name, output_nameo, exec_name, info):
+        # now we have a .o to link with ld explicitely.
         self.remove(exec_name)
         cmd = [
-            ASM, output_name, LIBPRINT,
-            '-o', exec_name
+            LD,
+            '-T', LINKERSCRIPT,
+            '-L', LIBPATH,
+            '-o', exec_name,
+            output_nameo, '-u', '_start',
+            '--whole-archive',
+            '-lasm'
         ] + info.linkargs
         print(info)
         print("Assembling and linking " + output_name + ": " + ' '.join(cmd))
@@ -269,12 +298,13 @@ class TestCompiler(object):
         try:
             result = self.run_command(
                 [SIMU,
-                 '-m100',  # Limit memory usage to 100MB, more than enough and
-                           # avoids crashing on a VM with <= 2GB RAM for example.
-                 'pk',
+                 '-machine', 'virt',
+                 '-nographic',
+                 '-bios', 'none',
+                 '-kernel',
                  exec_name],
                 scope="runtime")
-            output = re.sub(r'bbl loader\r?\n', '', result.output)
+            output = result.output
             print("Output of the program:")
             print(output)
             return testinfo(execcode=result.execcode,

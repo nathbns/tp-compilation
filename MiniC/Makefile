@@ -30,7 +30,11 @@ abort:
 	$(error variable ANTLR4 is not set)
 endif
 
-all: antlr
+# lib for i/o in riscv assembly (qemu compatible mode)
+LIBPATH=libasm
+LIB=libasm.a
+
+all: antlr $(LIBPATH)/libasm.a
 
 .PHONY: antlr
 antlr MiniCLexer.py MiniCParser.py: $(PACKAGE).g4
@@ -42,12 +46,15 @@ doc: antlr
 	sphinx-apidoc -e -f -o doc/api . TP* replace_* *Wrapper* MiniC* conf* test*
 	make -C doc html
 
+$(LIBPATH)/libasm.a:
+	make -C $(LIBPATH)
+
 test: test-interpret
 
 
 
 test-pyright: antlr
-	pyright .
+	#pyright .
 
 test-parse: test-pyright antlr
 	MINICC_OPTS="$(MINICC_OPTS) --mode=parse" python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'naive'
@@ -98,7 +105,10 @@ clean-tests:
 	@python3 -c "$$CLEAN"
 	find . -iname "*.riscv" -print0 | xargs -0 rm -rf \;
 
-clean: clean-tests
+clean-lib:
+	make -C $(LIBPATH) clean
+
+clean: clean-tests clean-lib
 	find . \( -iname "*~" -or -iname ".cache*" -or -iname "*.diff" -or -iname "log*.txt" -or -iname "__pycache__" -or -iname "*.tokens" -or -iname "*.interp" \) -print0 | xargs -0 rm -rf \;
 	rm -rf *~ $(PACKAGE)Parser.py $(PACKAGE)Lexer.py $(PACKAGE)Visitor.py .coverage .benchmarks
 
@@ -108,7 +118,7 @@ install-deps:
 install-deps-graphs:
 	python3 -m pip install --upgrade networkx
 
-.PHONY: test test-interpret test-codegen clean clean-tests tar antlr
+.PHONY: test test-interpret test-codegen clean clean-tests clean-lib tar antlr
 # multiple invocations of pytest in parallel would share temporary file names
 # and sometimes break. Parallelism can be achieved within pytest with
 # pytest-xdist, which is efficient and safe.

@@ -1,4 +1,4 @@
-#include <stdio.h>
+//#include <stdio.h>
 /**
  * Compatibility layer with C (meant to be #included in MiniC source
  * files). Defines types, constants and functions that are built-in
@@ -14,8 +14,10 @@ void print_int(int);
 void println_int(int);
 void println_bool(int);
 
-#define print_float(f) do { printf("%.2f", f); } while(0)
-#define println_float(f) do { printf("%.2f\n", f); } while(0)
+void println_float(double);
+
+//#define print_float(f) do { printf("%.2f", f); } while(0)
+//#define println_float(f) do { printf("%.2f\n", f); } while(0)
 
 void print_string(string);
 void println_string(string);

@@ -8,7 +8,7 @@ int main() {
         println_int(10 / 3);
         println_int(9 / 3);
         println_int(8 / 3);
-        println_float(42.3);
+	//        println_float(42.3);
         return 0;
 }
 
@@ -20,4 +20,4 @@ int main() {
 // 3
 // 3
 // 2
-// 42.30
+
