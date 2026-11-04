@@ -82,7 +82,10 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
 
     def visitBooleanAtom(self, ctx) -> Operands.Temporary:
         # true is 1 false is 0
-        raise NotImplementedError()  # TODO
+        dest_temp = self.fresh_tmp()
+        val = 1 if ctx.getText() == "true" else 0
+        self.add_statement(RiscV.li(dest_temp, Operands.Immediate(val)))
+        return dest_temp
 
     def visitIdAtom(self, ctx) -> Operands.Temporary:
         try:
@@ -105,13 +108,31 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         assert ctx.myop is not None
         tmpl: Operands.Temporary = self.visit(ctx.expr(0))
         tmpr: Operands.Temporary = self.visit(ctx.expr(1))
-        raise NotImplementedError()  # TODO
+        dest_temp = self.fresh_tmp()
+        if ctx.myop.type == MiniCParser.PLUS:
+            self.add_statement(RiscV.add(dest_temp, tmpl, tmpr))
+        elif ctx.myop.type == MiniCParser.MINUS:
+            self.add_statement(RiscV.sub(dest_temp, tmpl, tmpr))
+        else:
+            raise MiniCInternalError(
+                f"Unknown additive operator '{ctx.myop}'")
+        return dest_temp
 
     def visitOrExpr(self, ctx) -> Operands.Temporary:
-        raise NotImplementedError()  # TODO
+        # booleans are 0/1, so a bitwise or is a logical or
+        tmpl: Operands.Temporary = self.visit(ctx.expr(0))
+        tmpr: Operands.Temporary = self.visit(ctx.expr(1))
+        dest_temp = self.fresh_tmp()
+        self.add_statement(RiscV.lor(dest_temp, tmpl, tmpr))
+        return dest_temp
 
     def visitAndExpr(self, ctx) -> Operands.Temporary:
-        raise NotImplementedError()  # TODO
+        # booleans are 0/1, so a bitwise and is a logical and
+        tmpl: Operands.Temporary = self.visit(ctx.expr(0))
+        tmpr: Operands.Temporary = self.visit(ctx.expr(1))
+        dest_temp = self.fresh_tmp()
+        self.add_statement(RiscV.land(dest_temp, tmpl, tmpr))
+        return dest_temp
 
     def visitEqualityExpr(self, ctx) -> Operands.Temporary:
         return self.visitRelationalExpr(ctx)
@@ -123,18 +144,51 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
             print("relational expression:")
             print(Trees.toStringTree(ctx, [], self._parser))
             print("Condition:", c)
-        raise NotImplementedError()  # TODO
+        tmpl: Operands.Temporary = self.visit(ctx.expr(0))
+        tmpr: Operands.Temporary = self.visit(ctx.expr(1))
+        dest_temp = self.fresh_tmp()
+        end_label = self.fresh_label("end_relational")
+        # dest = 0; if !(l op r) goto end; dest = 1; end:
+        self.add_statement(RiscV.li(dest_temp, Operands.Immediate(0)))
+        self.add_statement(
+            RiscV.conditional_jump(end_label, tmpl, c.negate(), tmpr))
+        self.add_statement(RiscV.li(dest_temp, Operands.Immediate(1)))
+        self.add_statement(end_label)
+        return dest_temp
 
     def visitMultiplicativeExpr(self, ctx) -> Operands.Temporary:
         assert ctx.myop is not None
         div_by_zero_lbl = self.get_label_div_by_zero()
-        raise NotImplementedError()  # TODO
+        tmpl: Operands.Temporary = self.visit(ctx.expr(0))
+        tmpr: Operands.Temporary = self.visit(ctx.expr(1))
+        dest_temp = self.fresh_tmp()
+        if ctx.myop.type == MiniCParser.MULT:
+            self.add_statement(RiscV.mul(dest_temp, tmpl, tmpr))
+        elif ctx.myop.type in (MiniCParser.DIV, MiniCParser.MOD):
+            # runtime check: jump to the error label if divisor is 0
+            self.add_statement(RiscV.conditional_jump(
+                div_by_zero_lbl, tmpr, Condition('beq'), Operands.ZERO))
+            if ctx.myop.type == MiniCParser.DIV:
+                self.add_statement(RiscV.div(dest_temp, tmpl, tmpr))
+            else:
+                self.add_statement(RiscV.rem(dest_temp, tmpl, tmpr))
+        else:
+            raise MiniCInternalError(
+                f"Unknown multiplicative operator '{ctx.myop}'")
+        return dest_temp
 
     def visitNotExpr(self, ctx) -> Operands.Temporary:
-        raise NotImplementedError()  # TODO
+        # booleans are 0/1: !x == x xor 1
+        tmp: Operands.Temporary = self.visit(ctx.expr())
+        dest_temp = self.fresh_tmp()
+        self.add_statement(RiscV.xor(dest_temp, tmp, Operands.Immediate(1)))
+        return dest_temp
 
     def visitUnaryMinusExpr(self, ctx) -> Operands.Temporary:
-        raise NotImplementedError("unaryminusexpr")  # TODO
+        tmp: Operands.Temporary = self.visit(ctx.expr())
+        dest_temp = self.fresh_tmp()
+        self.add_statement(RiscV.sub(dest_temp, Operands.ZERO, tmp))
+        return dest_temp
 
     def visitProgRule(self, ctx) -> None:
         self.visitChildren(ctx)
@@ -184,7 +238,21 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         if self._debug:
             print("if statement")
         end_if_label = self.fresh_label("end_if")
-        raise NotImplementedError()  # TODO
+        cond_temp: Operands.Temporary = self.visit(ctx.expr())
+        if ctx.else_block is not None:
+            else_label = self.fresh_label("else")
+            # if cond == 0 goto else
+            self.add_statement(RiscV.conditional_jump(
+                else_label, cond_temp, Condition('beq'), Operands.ZERO))
+            self.visit(ctx.then_block)
+            self.add_statement(RiscV.jump(end_if_label))
+            self.add_statement(else_label)
+            self.visit(ctx.else_block)
+        else:
+            # if cond == 0 goto end_if
+            self.add_statement(RiscV.conditional_jump(
+                end_if_label, cond_temp, Condition('beq'), Operands.ZERO))
+            self.visit(ctx.then_block)
         self.add_statement(end_if_label)
 
     def visitWhileStat(self, ctx) -> None:
@@ -193,7 +261,16 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
             print(Trees.toStringTree(ctx.expr(), [], self._parser))
             print("and block is:")
             print(Trees.toStringTree(ctx.stat_block(), [], self._parser))
-        raise NotImplementedError()  # TODO
+        test_label = self.fresh_label("while_test")
+        end_label = self.fresh_label("while_end")
+        self.add_statement(test_label)
+        cond_temp: Operands.Temporary = self.visit(ctx.expr())
+        # if cond == 0 goto end
+        self.add_statement(RiscV.conditional_jump(
+            end_label, cond_temp, Condition('beq'), Operands.ZERO))
+        self.visit(ctx.body)
+        self.add_statement(RiscV.jump(test_label))
+        self.add_statement(end_label)
     # visit statements
 
     def visitPrintlnintStat(self, ctx) -> None:
