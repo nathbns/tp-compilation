@@ -1,3 +1,4 @@
+#deprecated for ensimag, left for backward compat
 	.globl	println_int
 println_int:
 	.globl println_bool

@@ -1,4 +1,4 @@
-MYNAME = JohnDoe
+MYNAME = BARSAN_BEN_SOUSSAN
 PACKAGE = MiniC
 # Example: stop at the first failed test:
 #   make PYTEST_OPTS=-x test

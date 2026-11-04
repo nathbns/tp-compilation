@@ -13,11 +13,13 @@ typedef char * string;
 void print_int(int);
 void println_int(int);
 void println_bool(int);
-
 void println_float(double);
 
-//#define print_float(f) do { printf("%.2f", f); } while(0)
-//#define println_float(f) do { printf("%.2f\n", f); } while(0)
+//int printf(const char*, ...);
 
-void print_string(string);
+/*void print_float(float f){
+  printf("%.2f",f);
+  }*/
+
+void print_string(string s);
 void println_string(string);
