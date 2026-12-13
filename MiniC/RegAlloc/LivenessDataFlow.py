@@ -37,7 +37,10 @@ class LivenessDataFlow:
         kill = set()
         for i in block.get_all_statements():
             # Reminder: '|' is set union, '-' is subtraction.
-            raise NotImplementedError()
+            used = {t for t in i.used() if isinstance(t, Temporary)}
+            defined = {t for t in i.defined() if isinstance(t, Temporary)}
+            gen = gen | (used - kill)
+            kill = kill | defined
         block._gen = gen
         block._kill = kill
 

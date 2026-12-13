@@ -30,6 +30,18 @@ Sur [MoodleGrenobleINP](https://moodle.grenoble-inp.fr/course/view.php?id=2863)
 
 En cas de problème avec le ANTLR des salles de TP, vous pouvez revenir à la version installée dans la salle de TP (et mettez dans le readme).
 
+## Python venv
+
+dans le rép 
+``` 
+python -m venv compil
+```
+pour activer
+```
+source compil/bin/activate
+```
+et apres les installs ci dessous.
+
 ## Python
 
 Si vous avez pip:

@@ -30,9 +30,11 @@ abort:
 	$(error variable ANTLR4 is not set)
 endif
 
+
 # lib for i/o in riscv assembly (qemu compatible mode)
 LIBPATH=libasm
 LIB=libasm.a
+
 
 all: antlr $(LIBPATH)/libasm.a
 
@@ -40,7 +42,7 @@ all: antlr $(LIBPATH)/libasm.a
 antlr MiniCLexer.py MiniCParser.py: $(PACKAGE).g4
 	$(ANTLR4) $< -Dlanguage=Python3 -visitor -no-listener -Werror
 
-main-deps: MiniCLexer.py MiniCParser.py TypingAndInterpret/MiniCInterpretVisitor.py TypingAndInterpret/MiniCTypingVisitor.py  $(LIBPATH)/libasm.a
+main-deps: MiniCLexer.py MiniCParser.py TypingAndInterpret/MiniCInterpretVisitor.py TypingAndInterpret/MiniCTypingVisitor.py
 
 doc: antlr
 	sphinx-apidoc -e -f -o doc/api . TP* replace_* *Wrapper* MiniC* conf* test*
@@ -49,12 +51,12 @@ doc: antlr
 $(LIBPATH)/libasm.a:
 	make -C $(LIBPATH)
 
-test: test-interpret
 
+test: test-interpret test-codegen
 
 
 test-pyright: antlr
-	#pyright .
+	pyright .
 
 test-parse: test-pyright antlr
 	MINICC_OPTS="$(MINICC_OPTS) --mode=parse" python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'naive'
@@ -72,12 +74,18 @@ test-naive: test-pyright antlr
 test-mem: test-pyright antlr
 	$(LINEAR) python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'test_alloc_mem'
 
-test-hybrid: test-pyright antlr
-	$(LINEAR) python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'test_alloc_hybrid'
 
 # Test for all but the smart allocator, i.e. everything that lab4 should pass:
 test-lab4: test-pyright antlr
 	$(LINEAR) python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'not test_smart'
+
+# Test just the smart allocator (quicker than test)
+test-smart: test-pyright antlr
+	python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py -k 'test_smart'
+
+# Complete testsuite (should pass for lab5):
+test-codegen: test-pyright antlr
+	python3 -m pytest $(PYTEST_BASE_OPTS) $(PYTEST_OPTS) ./test_codegen.py
 
 NAME_CLEAN = ${shell printf '%s' "$(MYNAME)" | tr -cd '[0-9a-zA-Z]'}
 BASEDIR=$$(basename "$$PWD")
@@ -118,7 +126,7 @@ install-deps:
 install-deps-graphs:
 	python3 -m pip install --upgrade networkx
 
-.PHONY: test test-interpret test-codegen clean clean-tests clean-lib tar antlr
+.PHONY: test test-interpret test-codegen clean clean-tests tar antlr
 # multiple invocations of pytest in parallel would share temporary file names
 # and sometimes break. Parallelism can be achieved within pytest with
 # pytest-xdist, which is efficient and safe.

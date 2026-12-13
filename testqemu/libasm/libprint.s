@@ -41,7 +41,7 @@ println_float:
 
         .data
 fformat:
-        .ascii "%f\n\0"
+        .ascii "%.2f\n\0"
 
 	.text
 	.align	1

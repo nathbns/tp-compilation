@@ -28,9 +28,22 @@ class SmartAllocator(Allocator):
         before: List[Instruction] = []
         after: List[Instruction] = []
         new_args: List[Operand] = []
-        # TODO (lab5): Compute before, after, subst. This is similar to what
-        # TODO (lab5): replace from the Naive and AllInMem Allocators do (Lab 4).
-        raise NotImplementedError("Smart Replace (lab5)") # TODO
+        numreg = 1
+        for i, arg in enumerate(old_instr.args()):
+            if not isinstance(arg, Temporary):
+                new_args.append(arg)
+                continue
+            loc = arg.get_alloced_loc()
+            if not isinstance(loc, Offset):
+                new_args.append(loc)
+            elif i == 0 and not old_instr.is_read_only():
+                new_args.append(S[3])
+                after.append(RiscV.sd(S[3], loc))
+            else:
+                reg = S[numreg]
+                numreg += 1
+                before.append(RiscV.ld(reg, loc))
+                new_args.append(reg)
         # And now return the new list!
         instr = old_instr.with_args(new_args)
         return before + [instr] + after
@@ -70,7 +83,17 @@ class SmartAllocator(Allocator):
         # Iterate over self._liveness._liveout (dictionary containing all
         # live out temporaries for each instruction), and for each conflict use
         # self._igraph.add_edge((t1, t2)) to add the corresponding edge.
-        raise NotImplementedError("build_interference_graph (lab5)") # TODO
+        for (_, instr), liveout in self._liveness._liveout.items():
+            live = [t for t in liveout if isinstance(t, Temporary)]
+            for t1 in live:
+                for t2 in live:
+                    if t1 != t2:
+                        self._igraph.add_edge((t1, t2))
+            for d in instr.defined():
+                if isinstance(d, Temporary):
+                    for t in live:
+                        if t != d:
+                            self._igraph.add_edge((d, t))
 
     def smart_alloc(self) -> None:
         """
@@ -92,7 +115,15 @@ class SmartAllocator(Allocator):
         alloc_dict: Dict[Temporary, DataLocation] = dict()
         # Use the coloring `coloringreg` to fill `alloc_dict`.
         # Our version is less than 5 lines of code.
-        raise NotImplementedError("Allocation based on graph coloring (lab5)") # TODO
+        color_offset: Dict[int, Offset] = dict()
+        for tmp in self._fdata._pool.get_all_temps():
+            color = coloringreg[tmp]
+            if color < len(GP_REGS):
+                alloc_dict[tmp] = GP_REGS[color]
+            else:
+                if color not in color_offset:
+                    color_offset[color] = self._fdata.fresh_offset()
+                alloc_dict[tmp] = color_offset[color]
         if self._debug:
             print("Allocation:")
             print(alloc_dict)

@@ -13,5 +13,8 @@ log-*.txt
 *.log
 # END CUT
 *.interp
+*.o
+*.riscv
 *.tokens
 __pycache__
+libasm.a

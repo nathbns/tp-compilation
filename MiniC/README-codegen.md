@@ -3,62 +3,45 @@ LAB4 (simple code generation), MIF08 / CAP 2022-23
 
 # Authors
 
-Robert Barsan
+Robert Barsan, Nathan Ben Soussan
 
 # Contents
 
-- `CodeGen/MiniCCodeGen3AVisitor.py`: visitor walking the (non-decorated) AST
-  and producing 3-address RISC-V code using temporaries. Each variable is
-  mapped to a temporary in `_symbol_table`; each expression visit returns the
-  temporary holding its value.
-- `Lib/Allocator.py` (`NaiveAllocator`, provided): maps each temporary to a
-  general-purpose register, fails with `AllocationError` when there are too
-  many temporaries.
-- `CodeGen/AllInMemAllocator.py`: maps every temporary to a stack slot
-  (`-8*offset(fp)`) and rewrites each instruction: source temporaries are
-  loaded into `s1`/`s2` before the instruction (`ld`), the destination is
-  computed into `s3` and stored back afterwards (`sd`).
-- `libasm/`: runtime library (printing, exit, crt0) rebuilt with `make libasm`.
+Le visiteur `CodeGen/MiniCCodeGen3AVisitor.py` parcourt l'arbre et produit du code RISC-V à 3 adresses avec des temporaires. Chaque variable a son temporaire, rangé dans `_symbol_table`, et chaque expression renvoie le temporaire qui contient sa valeur.
+
+Ensuite un allocateur remplace les temporaires. L'allocateur naïf (`Lib/Allocator.py`, fourni) met chaque temporaire dans un registre et s'arrête quand il n'y a plus assez de registres. L'allocateur all-in-mem (`CodeGen/AllInMemAllocator.py`) met chaque temporaire dans une case de la pile et réécrit chaque instruction avec des `ld` et des `sd`.
+
+Le dossier `libasm/` contient la bibliothèque utilisée par le code généré (affichage, exit...).
 
 # Test design 
 
-Student tests are in `CodeGen/tests/students/`:
+On a mis nos tests dans `CodeGen/tests/students/`.
 
-- `test_arith.c`: `*`, `/`, `%`, unary minus, negative operands (truncation
-  towards zero), precedence and parentheses.
-- `test_div0.c`, `test_mod0.c`, `test_div0_var.c`: runtime division / modulo
-  by zero (constant and variable divisor, output before the error is kept).
-  Marked `SKIP TEST EXPECTED` and `EXECCODE 1`.
-- `test_bool_ops.c`: full truth tables of `&&` and `||`, `!` (simple, double,
-  on comparisons), `&&`/`||` precedence.
-- `test_relational.c`: every relational/equality operator on the three cases
-  `<`, `==`, `>`, plus negative numbers and comparisons of booleans.
-- `test_nested_if.c`: if without else (taken / not taken), nested if/else,
-  else-if chains, boolean variable as condition.
-- `test_nested_while.c`: nested loops, loop never executed, if inside a loop,
-  compound condition.
-- `test_many_temps.c`: more temporaries than registers: skipped by the naive
-  allocator, must succeed with all-in-mem.
+On a testé les calculs (`*`, `/`, `%`, moins unaire, nombres négatifs, priorités et parenthèses), les opérateurs `&&`, `||` et `!` avec tous les cas, et tous les opérateurs de comparaison. On a aussi testé les if avec et sans else, les if imbriqués, les while imbriqués et un while qui ne s'exécute jamais.
 
-`make test-lab4` passes all tests, with 100% coverage of
-`MiniCCodeGen3AVisitor.py` and `AllInMemAllocator.py`.
+Les tests de division et de modulo par 0 (`test_div0.c`, `test_mod0.c`, `test_div0_var.c`) ont SKIP TEST EXPECTED et EXECCODE 1, parce que gcc ne donne pas le même résultat.
+
+`test_many_temps.c` utilise plus de temporaires qu'il n'y a de registres : il est ignoré par l'allocateur naïf et doit marcher avec all-in-mem.
+
+Avec `make test-lab4` tous les tests passent, et la couverture est de 100 % sur `MiniCCodeGen3AVisitor.py` et `AllInMemAllocator.py`.
 
 # Design choices
 
-- Booleans are represented as 0 / 1, so `&&` and `||` are bitwise `and` / `or`
-  (no short-circuit is needed since expressions have no side effects).
-- Boolean `not`: `!x` is computed as `xori dest, x, 1` (flips 0 <-> 1). A
-  bitwise `not` would give -1 / -2, which is why it can't be used.
-- Relational / equality operators: `dest = 0`, then a conditional jump with
-  the *negated* condition over `dest = 1`.
-- Division / modulo: a `beq divisor, zero, <div_by_zero label>` is emitted
-  before every `div` / `rem`.
-- Unary minus: `sub dest, zero, x`.
-- All-in-mem allocator: destination always in `s3`, sources in `s1` then
-  `s2`; only temporaries actually read are loaded and only the written one is
-  stored (using `is_read_only()`), so no useless `ld` / `sd`.
+Les booléens valent 0 ou 1. Du coup `&&` et `||` sont faits avec `and` et `or` bit à bit (pas besoin de court-circuit car les expressions n'ont pas d'effet de bord).
 
-Manual completion of Listing 4.1 (temp_1 at -16, temp_3 at -32, temp_4 at -40):
+Pour le not, on fait `xori dest, x, 1`, ce qui échange 0 et 1. On ne peut pas utiliser le `not` bit à bit car il donne -1 ou -2.
+
+Pour les comparaisons, on met 0 dans le résultat, on saute à la fin si la condition est fausse, sinon on met 1.
+
+Avant chaque `div` et `rem`, on ajoute un `beq` vers le label de division par 0 quand le diviseur vaut 0.
+
+Le moins unaire est fait avec `sub dest, zero, x`.
+
+Dans l'allocateur all-in-mem, le résultat est calculé dans `s3` puis rangé en mémoire, et les opérandes sont chargés dans `s1` puis `s2`. On charge seulement les temporaires lus et on range seulement celui qui est écrit (avec `is_read_only()`), donc il n'y a pas de `ld` ou de `sd` en trop.
+
+On n'a pas fait d'extension.
+
+Listing 4.1 complété à la main (temp_1 en -16, temp_3 en -32, temp_4 en -40) :
 
 ```
 # li temp_3, 12
@@ -73,8 +56,7 @@ sd s3, -40(fp)
 
 # Known bugs
 
-None known. `float` and `string` are rejected with `MiniCUnsupportedError`
-as required.
+Pas de bug connu, tous les tests passent. Les float et les string sont refusés avec `MiniCUnsupportedError`, comme demandé.
 
 # Checklists
 
@@ -109,3 +91,4 @@ and *tested* with appropriate test cases.
 - [X] Naive allocation
 - [X] All in memory allocation
 - [X] Massive tests of memory allocation
+

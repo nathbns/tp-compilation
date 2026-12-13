@@ -119,7 +119,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         return dest_temp
 
     def visitOrExpr(self, ctx) -> Operands.Temporary:
-        # booleans are 0/1, so a bitwise or is a logical or
         tmpl: Operands.Temporary = self.visit(ctx.expr(0))
         tmpr: Operands.Temporary = self.visit(ctx.expr(1))
         dest_temp = self.fresh_tmp()
@@ -127,7 +126,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         return dest_temp
 
     def visitAndExpr(self, ctx) -> Operands.Temporary:
-        # booleans are 0/1, so a bitwise and is a logical and
         tmpl: Operands.Temporary = self.visit(ctx.expr(0))
         tmpr: Operands.Temporary = self.visit(ctx.expr(1))
         dest_temp = self.fresh_tmp()
@@ -148,7 +146,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         tmpr: Operands.Temporary = self.visit(ctx.expr(1))
         dest_temp = self.fresh_tmp()
         end_label = self.fresh_label("end_relational")
-        # dest = 0; if !(l op r) goto end; dest = 1; end:
         self.add_statement(RiscV.li(dest_temp, Operands.Immediate(0)))
         self.add_statement(
             RiscV.conditional_jump(end_label, tmpl, c.negate(), tmpr))
@@ -165,7 +162,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         if ctx.myop.type == MiniCParser.MULT:
             self.add_statement(RiscV.mul(dest_temp, tmpl, tmpr))
         elif ctx.myop.type in (MiniCParser.DIV, MiniCParser.MOD):
-            # runtime check: jump to the error label if divisor is 0
             self.add_statement(RiscV.conditional_jump(
                 div_by_zero_lbl, tmpr, Condition('beq'), Operands.ZERO))
             if ctx.myop.type == MiniCParser.DIV:
@@ -178,7 +174,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         return dest_temp
 
     def visitNotExpr(self, ctx) -> Operands.Temporary:
-        # booleans are 0/1: !x == x xor 1
         tmp: Operands.Temporary = self.visit(ctx.expr())
         dest_temp = self.fresh_tmp()
         self.add_statement(RiscV.xor(dest_temp, tmp, Operands.Immediate(1)))
@@ -241,7 +236,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         cond_temp: Operands.Temporary = self.visit(ctx.expr())
         if ctx.else_block is not None:
             else_label = self.fresh_label("else")
-            # if cond == 0 goto else
             self.add_statement(RiscV.conditional_jump(
                 else_label, cond_temp, Condition('beq'), Operands.ZERO))
             self.visit(ctx.then_block)
@@ -249,7 +243,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
             self.add_statement(else_label)
             self.visit(ctx.else_block)
         else:
-            # if cond == 0 goto end_if
             self.add_statement(RiscV.conditional_jump(
                 end_if_label, cond_temp, Condition('beq'), Operands.ZERO))
             self.visit(ctx.then_block)
@@ -265,7 +258,6 @@ class MiniCCodeGen3AVisitor(MiniCVisitor):
         end_label = self.fresh_label("while_end")
         self.add_statement(test_label)
         cond_temp: Operands.Temporary = self.visit(ctx.expr())
-        # if cond == 0 goto end
         self.add_statement(RiscV.conditional_jump(
             end_label, cond_temp, Condition('beq'), Operands.ZERO))
         self.visit(ctx.body)
